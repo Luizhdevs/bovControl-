@@ -229,6 +229,13 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
       const { reportGroup, expectedCalvingDate, mastitisDays, ccsThousand, discardRecommendation } = snap
       const daysUntilCalving = daysDiff(expectedCalvingDate, today)
 
+      // Grupos que indicam animal não-gestante — expectedCalvingDate nesses casos é dado
+      // de um ciclo anterior e não deve acionar "parto vencido" nem "parto próximo".
+      const isNonPregnantGroup = reportGroup === 'DRY_EMPTY'
+        || reportGroup === 'EMPTY_LATE'
+        || reportGroup === 'EMPTY_NORMAL_45D'
+        || reportGroup === 'TO_DRY'
+
       // ── Parto ──────────────────────────────────────────────
       // Detecta se o animal já pariu desde a data prevista (tolerância 14 dias antes).
       // Usa 3 fontes para cobrir tanto partos via registerCalving quanto via createAnimal+motherId:
@@ -252,8 +259,8 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
       const calvedRecently180d = lastCalvMs !== null &&
         lastCalvMs >= today.getTime() - 180 * DAY_MS
 
-      // Parto vencido — só exibe se não há evidência de parto recente
-      if (daysUntilCalving !== null && daysUntilCalving < 0 && !alreadyCalvedSinceExpected && !calvedRecently180d) {
+      // Parto vencido — só exibe se não há evidência de parto recente e grupo indica gestante
+      if (daysUntilCalving !== null && daysUntilCalving < 0 && !alreadyCalvedSinceExpected && !calvedRecently180d && !isNonPregnantGroup) {
         const abs = Math.abs(daysUntilCalving)
         const it = item(`${a.id}-calving-overdue`, base, origin,
           'CALVING_OVERDUE', 'HIGH',
@@ -266,6 +273,7 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
         critical.push(it)
       } else if (
         !alreadyCalvedSinceExpected &&
+        !isNonPregnantGroup &&
         (reportGroup === 'CLOSE_UP' || (daysUntilCalving !== null && daysUntilCalving <= 30))
       ) {
         // Parto próximo — pula se a vaca já pariu recentemente (60 dias) ou desde a data prevista
