@@ -156,7 +156,7 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
   const since180dMs  = today.getTime() - 180 * DAY_MS
   const since180d    = new Date(since180dMs)
 
-  const [recentCalvingReprods, recentCalfBirths, calfWeightRows] = await Promise.all([
+  const [recentCalvingReprods, recentCalfBirths, calfWeightRows, activeDgs] = await Promise.all([
     animalIds.length > 0
       ? prisma.reproduction.groupBy({
           by:    ['animalId'],
@@ -188,6 +188,23 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
           select:  { animalId: true, weightKg: true },
         })
       : Promise.resolve([]),
+
+    // DGs confirmados com nextCheckDate futuro — detecta se snapshot vet está desatualizado.
+    // Quando existe um DG manual mais recente que o snapshot, o expectedCalvingDate do snapshot
+    // é de um ciclo anterior e não deve acionar "parto vencido" nem "parto próximo".
+    animalIds.length > 0
+      ? prisma.reproduction.findMany({
+          where: {
+            animalId:      { in: animalIds },
+            type:          'PREGNANCY_CHECK',
+            status:        'CONFIRMED',
+            nextCheckDate: { gt: today },
+          },
+          select:   { animalId: true },
+          orderBy:  { date: 'desc' },
+          distinct: ['animalId'],
+        })
+      : Promise.resolve([]),
   ])
 
   // Mapas de lookup O(1): animalId → timestamp do parto mais recente detectado
@@ -206,6 +223,10 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
   for (const w of calfWeightRows) {
     if (!calfWeightMap.has(w.animalId)) calfWeightMap.set(w.animalId, w.weightKg)
   }
+
+  // Set de animais com DG manual confirmado ativo (nextCheckDate futuro).
+  // Usado para suprimir o expectedCalvingDate do snapshot vet quando ele é de um ciclo anterior.
+  const activeDgSet = new Set(activeDgs.map(r => r.animalId))
 
   // 5. Seções
   const critical:     ManagementActionItem[] = []
@@ -259,8 +280,9 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
       const calvedRecently180d = lastCalvMs !== null &&
         lastCalvMs >= today.getTime() - 180 * DAY_MS
 
-      // Parto vencido — só exibe se não há evidência de parto recente e grupo indica gestante
-      if (daysUntilCalving !== null && daysUntilCalving < 0 && !alreadyCalvedSinceExpected && !calvedRecently180d && !isNonPregnantGroup) {
+      // Parto vencido — só exibe se não há evidência de parto recente, grupo indica gestante
+      // e não existe DG manual ativo que superseda o snapshot vet
+      if (daysUntilCalving !== null && daysUntilCalving < 0 && !alreadyCalvedSinceExpected && !calvedRecently180d && !isNonPregnantGroup && !activeDgSet.has(a.id)) {
         const abs = Math.abs(daysUntilCalving)
         const it = item(`${a.id}-calving-overdue`, base, origin,
           'CALVING_OVERDUE', 'HIGH',
@@ -274,6 +296,7 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
       } else if (
         !alreadyCalvedSinceExpected &&
         !isNonPregnantGroup &&
+        !activeDgSet.has(a.id) &&
         (reportGroup === 'CLOSE_UP' || (daysUntilCalving !== null && daysUntilCalving <= 30))
       ) {
         // Parto próximo — pula se a vaca já pariu recentemente (60 dias) ou desde a data prevista
