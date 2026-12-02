@@ -7,7 +7,8 @@
  * Sempre filtra por farmId.
  */
 
-import { prisma } from '@/lib/prisma'
+import { prisma }    from '@/lib/prisma'
+import { addDays }  from 'date-fns'
 import type {
   ManagementActionItem,
   ManagementActionType,
@@ -121,8 +122,17 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
       : Promise.resolve([]),
 
     // Alertas pendentes com relação de animal
+    // CALVING: só dentro de 30 dias (evita que DGs longínquos dominem a lista)
     prisma.alert.findMany({
-      where:   { farmId, status: 'PENDING' },
+      where: {
+        farmId,
+        status: 'PENDING',
+        OR: [
+          { type: { not: 'CALVING' } },
+          { type: 'CALVING', dueDate: { lte: addDays(today, 30) } },
+          { type: 'CALVING', dueDate: null },
+        ],
+      },
       select: {
         id:          true,
         type:        true,
@@ -133,7 +143,7 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
         animal:      { select: { id: true, tag: true, name: true } },
       },
       orderBy: [{ priority: 'asc' }, { dueDate: 'asc' }],
-      take: 50,
+      take: 100,
     }),
   ])
 
@@ -469,7 +479,8 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
       )
       calving.push(it)
       critical.push(it)
-    } else if (daysUntil !== null) {
+    } else if (daysUntil !== null && daysUntil <= 30) {
+      // Espelho do caminho via snapshot: só mostra partos dentro de 30 dias
       const isUrgent = daysUntil <= 7
       const title = daysUntil === 0 ? 'Parto previsto para hoje'
         : `Parto em ${daysUntil} dia${daysUntil !== 1 ? 's' : ''}`
