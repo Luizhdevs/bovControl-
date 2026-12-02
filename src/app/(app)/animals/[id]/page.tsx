@@ -102,6 +102,19 @@ export default async function AnimalDetailPage({
   if (!animal) notFound()
 
   const vetSnapshot  = vetHistory[0] ?? null
+
+  // Se existe um DG manual CONFIRMED com data posterior ao snapshot vet e nextCheckDate futuro,
+  // o snapshot está desatualizado em relação à prenhez — suprimir campos de gestação do snapshot.
+  const isSnapSuperseded = (() => {
+    if (!vetSnapshot?.report?.reportDate) return false
+    const snapDate = new Date(vetSnapshot.report.reportDate)
+    return animal.reproductions.some(
+      r => r.type === 'PREGNANCY_CHECK' && r.status === 'CONFIRMED' &&
+           new Date(r.date) > snapDate &&
+           r.nextCheckDate != null && new Date(r.nextCheckDate) > new Date()
+    )
+  })()
+
   const primaryPhoto = animal.photos.find((p) => p.isPrimary)
   const lastWeight   = animal.weightRecords[0]
   const isActive     = animal.status === 'ACTIVE'
@@ -143,7 +156,7 @@ export default async function AnimalDetailPage({
   // effectiveVetGroup: se já foi secada manualmente mas snapshot ainda é TO_DRY (legado),
   // ou se houve aborto e snapshot virou DRY_EMPTY/EMPTY_LATE, usamos o grupo real.
   const effectiveVetGroup = (() => {
-    if (!vetSnapshot) return null
+    if (!vetSnapshot || isSnapSuperseded) return null
     const alreadyDry = animal.milkStatus === 'DRY' || animal.milkStatus === 'DRY_PREGNANT'
     if (alreadyDry && vetSnapshot.reportGroup === 'TO_DRY') return 'DRY_EMPTY' as const
     return vetSnapshot.reportGroup
@@ -151,7 +164,7 @@ export default async function AnimalDetailPage({
 
   // calvingDays: suprime se parto recente registrado OU se grupo indica animal não gestante
   const NON_PREGNANT_GROUPS = new Set(['DRY_EMPTY', 'EMPTY_LATE', 'EMPTY_NORMAL_45D', 'TO_DRY'])
-  const rawCalvingDays = vetSnapshot ? daysToCalving(vetSnapshot.expectedCalvingDate) : null
+  const rawCalvingDays = (vetSnapshot && !isSnapSuperseded) ? daysToCalving(vetSnapshot.expectedCalvingDate) : null
   const expectedCalvingMs = vetSnapshot?.expectedCalvingDate
     ? new Date(vetSnapshot.expectedCalvingDate).getTime()
     : null
@@ -746,19 +759,19 @@ export default async function AnimalDetailPage({
               {effectiveLastCalving && (
                 <InfoRow label="Último parto" value={formatDate(effectiveLastCalving)} />
               )}
-              {vetSnapshot.expectedCalvingDate && (
+              {!isSnapSuperseded && vetSnapshot.expectedCalvingDate && (
                 <InfoRow label="Parto previsto" value={formatDate(vetSnapshot.expectedCalvingDate)} />
               )}
-              {vetSnapshot.inseminationDate && (
+              {!isSnapSuperseded && vetSnapshot.inseminationDate && (
                 <InfoRow label="Última IA"      value={formatDate(vetSnapshot.inseminationDate)} />
               )}
-              {vetSnapshot.inseminationNumber != null && (
+              {!isSnapSuperseded && vetSnapshot.inseminationNumber != null && (
                 <InfoRow
                   label="Nº da IA"
                   value={`${vetSnapshot.inseminationNumber}ª inseminação`}
                 />
               )}
-              {vetSnapshot.reportDays != null && vetSnapshot.dayMeaning && vetSnapshot.dayMeaning !== 'UNKNOWN' && (
+              {!isSnapSuperseded && vetSnapshot.reportDays != null && vetSnapshot.dayMeaning && vetSnapshot.dayMeaning !== 'UNKNOWN' && (
                 <InfoRow
                   label={DAY_MEANING_LABELS[vetSnapshot.dayMeaning]}
                   value={`${vetSnapshot.reportDays} dia${vetSnapshot.reportDays !== 1 ? 's' : ''}`}
