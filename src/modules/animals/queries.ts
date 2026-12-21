@@ -118,15 +118,15 @@ function buildAnimalWhere(
     const terms = search.split(',').map(t => t.trim()).filter(Boolean)
     if (terms.length > 0) {
       andConditions.push({
-        OR: terms.flatMap(t => {
+        OR: terms.flatMap((t): Prisma.AnimalWhereInput[] => {
           // Termo puramente numérico → match exato por brinco (ex: "26" → "BOV-0026")
           if (/^\d+$/.test(t)) {
-            return [{ tag: { equals: `BOV-${t.padStart(4, '0')}`, mode: 'insensitive' as const } }]
+            return [{ tag: { equals: `BOV-${t.padStart(4, '0')}`, mode: 'insensitive' } }]
           }
           // Texto → busca parcial em brinco e nome
           return [
-            { tag:  { contains: t, mode: 'insensitive' as const } },
-            { name: { contains: t, mode: 'insensitive' as const } },
+            { tag:  { contains: t, mode: 'insensitive' } },
+            { name: { contains: t, mode: 'insensitive' } },
           ]
         }),
       })
