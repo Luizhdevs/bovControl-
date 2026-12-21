@@ -123,7 +123,7 @@ export const animalFiltersSchema = z.object({
   lotId:     z.string().optional(),      // 'none' = animais sem lote
   pastureId: z.string().optional(),      // 'none' = lotes sem pasto
   agePreset: z.string().optional(),
-  sortBy:    z.enum(['tag', 'age_asc', 'age_desc']).catch('tag'),
+  sortBy:    z.enum(['tag', 'tag_asc', 'tag_desc', 'name_asc', 'name_desc', 'age_asc', 'age_desc']).catch('tag_asc'),
 })
 
 export type AnimalFiltersInput = z.infer<typeof animalFiltersSchema>

@@ -191,11 +191,14 @@ export async function getAnimalsByFarm(
   const where = buildAnimalWhere(farmId, filters)
   const skip  = (page - 1) * pageSize
 
-  const { sortBy = 'tag' } = filters
+  const { sortBy = 'tag_asc' } = filters
   const orderBy =
-    sortBy === 'age_desc' ? [{ birthDate: 'desc' as const }, { tag: 'asc' as const }] :
-    sortBy === 'age_asc'  ? [{ birthDate: 'asc'  as const }, { tag: 'asc' as const }] :
-    /* tag */               [{ category: 'asc' as const },   { tag: 'asc' as const }]
+    sortBy === 'tag_desc'  ? [{ tag:       'desc' as const }] :
+    sortBy === 'name_asc'  ? [{ name:      'asc'  as const }, { tag: 'asc' as const }] :
+    sortBy === 'name_desc' ? [{ name:      'desc' as const }, { tag: 'asc' as const }] :
+    sortBy === 'age_asc'   ? [{ birthDate: 'asc'  as const }, { tag: 'asc' as const }] :
+    sortBy === 'age_desc'  ? [{ birthDate: 'desc' as const }, { tag: 'asc' as const }] :
+    /* tag_asc / tag */      [{ tag: 'asc' as const }]
 
   const [animals, total] = await Promise.all([
     prisma.animal.findMany({

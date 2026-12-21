@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useTransition }        from 'react'
-import { PawPrint, ArrowLeftRight, X, Check, CheckSquare } from 'lucide-react'
+import { useSearchParams, useRouter }      from 'next/navigation'
+import { PawPrint, ArrowLeftRight, X, Check, CheckSquare, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { AnimalCard, DESKTOP_COLS }        from './animal-card'
 import { EmptyState }                      from '@/components/shared/empty-state'
 import { Button }                          from '@/components/ui/button'
@@ -21,7 +22,39 @@ interface AnimalListProps {
 
 export function AnimalList({ animals, isFiltered, lots, farmId }: AnimalListProps) {
   const { toast }                         = useToast()
+  const searchParams                      = useSearchParams()
+  const router                            = useRouter()
+  const currentSort                       = searchParams.get('sortBy') ?? 'tag_asc'
   const [selectionMode, setSelectionMode] = useState(false)
+
+  function SortHeader({ label, ascKey, descKey }: { label: string; ascKey: string; descKey: string }) {
+    const isAsc    = currentSort === ascKey
+    const isDesc   = currentSort === descKey
+    const isActive = isAsc || isDesc
+    function handleClick() {
+      const next = new URLSearchParams(searchParams.toString())
+      const nextSort = isAsc ? descKey : ascKey
+      if (nextSort === 'tag_asc') next.delete('sortBy')
+      else next.set('sortBy', nextSort)
+      next.delete('page')
+      router.push(`/animals?${next.toString()}`)
+    }
+    return (
+      <button
+        type="button"
+        onClick={handleClick}
+        className={cn(
+          'flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer select-none',
+          isActive ? 'text-foreground' : '',
+        )}
+      >
+        {label}
+        {isAsc  ? <ArrowUp   className="size-3" /> :
+         isDesc ? <ArrowDown className="size-3" /> :
+                  <ArrowUpDown className="size-3 opacity-30" />}
+      </button>
+    )
+  }
   const [selectedIds, setSelectedIds]     = useState<Set<string>>(new Set())
   const [targetLotId, setTargetLotId]     = useState('')
   const [isPending, startTransition]      = useTransition()
@@ -154,10 +187,10 @@ export function AnimalList({ animals, isFiltered, lots, farmId }: AnimalListProp
           {/* Colunas */}
           <div className={cn('flex-1 grid gap-3 pr-4 py-2.5 items-center', DESKTOP_COLS)}>
             <div /> {/* avatar */}
-            <div>Brinco</div>
-            <div>Nome</div>
+            <SortHeader label="Brinco"    ascKey="tag_asc"  descKey="tag_desc"  />
+            <SortHeader label="Nome"      ascKey="name_asc" descKey="name_desc" />
             <div>Categoria</div>
-            <div>Idade</div>
+            <SortHeader label="Idade"     ascKey="age_asc"  descKey="age_desc"  />
             <div>Mãe</div>
             <div>Lote</div>
             <div />
