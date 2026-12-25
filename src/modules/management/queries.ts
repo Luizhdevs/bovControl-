@@ -200,7 +200,7 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
             status:        'CONFIRMED',
             nextCheckDate: { gt: today },
           },
-          select:   { animalId: true },
+          select:   { animalId: true, nextCheckDate: true },
           orderBy:  { date: 'desc' },
           distinct: ['animalId'],
         })
@@ -227,6 +227,12 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
   // Set de animais com DG manual confirmado ativo (nextCheckDate futuro).
   // Usado para suprimir o expectedCalvingDate do snapshot vet quando ele é de um ciclo anterior.
   const activeDgSet = new Set(activeDgs.map(r => r.animalId))
+  // Mapa animalId → nextCheckDate do DG ativo (para gerar alerta de parto quando próximo)
+  const activeDgDateMap = new Map(
+    activeDgs
+      .filter(r => r.nextCheckDate != null)
+      .map(r  => [r.animalId, r.nextCheckDate!]),
+  )
 
   // 5. Seções
   const critical:     ManagementActionItem[] = []
@@ -484,6 +490,33 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
         'Animal sem lote atribuído',
       ))
     }
+  }
+
+  // ── Partos via DG manual ativo com parto previsto ≤ 30 dias ──
+  // Cobre animais cujo snapshot vet foi suprimido pelo activeDgSet mas o próprio DG
+  // indica parto iminente — sem isso, essas vacas sumiriam do manejo diário.
+  for (const a of animals) {
+    const nextCheckDate = activeDgDateMap.get(a.id)
+    if (!nextCheckDate) continue
+    if (calving.some(c => c.animalId === a.id)) continue   // já aparece por outro caminho
+
+    const daysUntil = daysDiff(nextCheckDate, today)
+    if (daysUntil === null || daysUntil > 30) continue
+
+    const photoUrl = a.photos[0]?.url ?? null
+    const lotName  = a.lot?.name ?? null
+    const base     = { id: a.id, tag: a.tag, name: a.name, externalCode: a.externalCode, category: a.category, lotName, photoUrl, milkStatus: a.milkStatus }
+    const origin   = originOf(a.externalCode, snapMap.has(a.id))
+    const isUrgent = daysUntil <= 7
+    const title    = daysUntil === 0 ? 'Parto previsto para hoje'
+      : `Parto em ${daysUntil} dia${daysUntil !== 1 ? 's' : ''}`
+    const reason   = `Previsto para ${nextCheckDate.toLocaleDateString('pt-BR')}`
+    const it = item(`${a.id}-calving-dg`, base, origin,
+      'CALVING_SOON', isUrgent ? 'HIGH' : 'MEDIUM',
+      title, reason, daysUntil, nextCheckDate,
+    )
+    calving.push(it)
+    if (isUrgent) critical.push(it)
   }
 
   // ── Partos via alertas manuais (DG sem snapshot vet) ──────
