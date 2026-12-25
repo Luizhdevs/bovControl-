@@ -122,7 +122,7 @@ export async function getPregnantAnimals(
         latest."lastCalvingDate" IS NOT NULL
         AND latest."lastCalvingDate" BETWEEN
           (latest."confirmedAt" - INTERVAL '90 days')
-          AND (latest."confirmedAt" + INTERVAL '90 days')
+          AND COALESCE(latest."nextCheckDate", latest."confirmedAt" + INTERVAL '280 days') + INTERVAL '60 days'
       )
       AND NOT EXISTS (
         SELECT 1 FROM reproductions calv
