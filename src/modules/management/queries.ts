@@ -341,6 +341,23 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
         )
         dryOff.push(it)
         critical.push(it)
+      } else if (
+        a.milkStatus === 'LACTATING' &&
+        !calvedInLast90d &&
+        !alreadyDry &&
+        !isNonPregnantGroup &&
+        !activeDgSet.has(a.id) &&
+        daysUntilCalving !== null &&
+        daysUntilCalving > 0 &&
+        daysUntilCalving <= 60
+      ) {
+        const it = item(`${a.id}-dry`, base, origin,
+          'DRY_OFF_DUE', 'HIGH',
+          'Secar vaca',
+          `Parto em ${daysUntilCalving} dia${daysUntilCalving !== 1 ? 's' : ''} — secar agora`,
+        )
+        dryOff.push(it)
+        critical.push(it)
       }
 
       // ── Reprodução ─────────────────────────────────────────
@@ -376,29 +393,6 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
           'Revisar descarte',
           discardRecommendation,
         ))
-      }
-    }
-
-    // ── Secagem por 7 meses ────────────────────────────────
-    // Detecta vaca leiteira em lactação há 7+ meses sem depender de snapshot vet
-    if (a.milkStatus === 'LACTATING' && a.lastCalvingDate) {
-      const daysPostPartum = Math.floor((today.getTime() - new Date(a.lastCalvingDate).getTime()) / DAY_MS)
-      if (daysPostPartum >= 210) {
-        const alreadyInDryOff = dryOff.some(d => d.animalId === a.id)
-        if (!alreadyInDryOff) {
-          const it = item(
-            `${a.id}-dry-7m`,
-            base,
-            origin,
-            'DRY_OFF_DUE',
-            'HIGH',
-            'Secagem recomendada — 7 meses',
-            `${daysPostPartum} dias de lactação · bezerro com ${daysPostPartum} dias`,
-            daysPostPartum,
-          )
-          dryOff.push(it)
-          critical.push(it)
-        }
       }
     }
 
@@ -517,6 +511,24 @@ export async function getTodayManagementOverview(farmId: string): Promise<Manage
     )
     calving.push(it)
     if (isUrgent) critical.push(it)
+
+    // A secar: vaca em lactação com parto em até 60 dias
+    const alreadyDryDg = a.milkStatus === 'DRY' || a.milkStatus === 'DRY_PREGNANT'
+    if (
+      a.milkStatus === 'LACTATING' &&
+      !alreadyDryDg &&
+      daysUntil > 0 &&
+      daysUntil <= 60 &&
+      !dryOff.some(d => d.animalId === a.id)
+    ) {
+      const dry = item(`${a.id}-dry-dg`, base, origin,
+        'DRY_OFF_DUE', 'HIGH',
+        'Secar vaca',
+        `Parto em ${daysUntil} dia${daysUntil !== 1 ? 's' : ''} — secar agora`,
+      )
+      dryOff.push(dry)
+      critical.push(dry)
+    }
   }
 
   // ── Partos via alertas manuais (DG sem snapshot vet) ──────
